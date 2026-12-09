@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Mage Companion
+## Notes: Small helpers for mages. /mc for options.
+## SavedVariablesPerCharacter: MageCompanionDB
+MageCompanion.lua
+ComprehensionBar.lua
+ConjuredTracker.lua
+Options.lua
