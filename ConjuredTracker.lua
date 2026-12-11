@@ -6,11 +6,11 @@ local SLOT = 36
 -- Item IDs, lowest rank to highest.
 local KINDS = {
     {
-        key = "water", label = "Conjured Water", fallback = "Interface\\Icons\\INV_Drink_06",
+        key = "water", label = "Conjured Water", spell = "Conjure Water", fallback = "Interface\\Icons\\INV_Drink_06",
         items = { 5350, 2288, 2136, 3772, 8077, 8078, 8079 },
     },
     {
-        key = "food", label = "Conjured Food", fallback = "Interface\\Icons\\INV_Misc_Food_09",
+        key = "food", label = "Conjured Food", spell = "Conjure Food", fallback = "Interface\\Icons\\INV_Misc_Food_09",
         items = { 5349, 1113, 1114, 1487, 8075, 8076, 22895 },
     },
 }
@@ -83,11 +83,14 @@ holder:Hide()
 
 local last
 
+-- The holder contains secure buttons, so it can't be moved in combat.
 local function StartDrag(self)
+    if InCombatLockdown() then return end
     if not MageCompanionDB.conjuredLocked then holder:StartMoving() end
 end
 local function StopDrag()
     holder:StopMovingOrSizing()
+    if InCombatLockdown() then return end
     local point, _, relPoint, x, y = holder:GetPoint(1)
     MageCompanionDB.conjuredPos = { point, relPoint, x, y }
 end
@@ -106,11 +109,17 @@ for i, kind in ipairs(KINDS) do
     s.stacks:SetPoint("TOPLEFT", 4, -3)
     s.stacks:SetTextColor(0.80, 0.65, 1.0)
 
-    s:EnableMouse(true)
-    s:RegisterForDrag("LeftButton")
-    s:SetScript("OnDragStart", StartDrag)
-    s:SetScript("OnDragStop", StopDrag)
-    s:SetScript("OnEnter", function(self)
+    -- Secure click-to-conjure overlay; [nocombat] keeps it out-of-combat only.
+    local btn = CreateFrame("Button", nil, s, "SecureActionButtonTemplate")
+    btn:SetAllPoints(s)
+    btn:RegisterForClicks("AnyUp", "AnyDown")
+    btn:SetAttribute("type", "macro")
+    btn:SetAttribute("macrotext", "/cast [nocombat] " .. kind.spell)
+    btn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    btn:RegisterForDrag("LeftButton")
+    btn:SetScript("OnDragStart", StartDrag)
+    btn:SetScript("OnDragStop", StopDrag)
+    btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(kind.label, 0.62, 0.36, 1.0)
         local r = last and last[kind.key]
@@ -126,12 +135,13 @@ for i, kind in ipairs(KINDS) do
         else
             GameTooltip:AddLine("None in your bags.", 0.8, 0.8, 0.8)
         end
+        GameTooltip:AddLine("Click to cast " .. kind.spell .. " (out of combat).", 0.6, 0.6, 0.6)
         if not MageCompanionDB.conjuredLocked then
             GameTooltip:AddLine("Drag to move.", 0.6, 0.6, 0.6)
         end
         GameTooltip:Show()
     end)
-    s:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     slots[kind.key] = s
 end
@@ -149,9 +159,15 @@ end
 -------------------------------------------------------------------------------
 --  Update
 -------------------------------------------------------------------------------
+local function SetShown(show)
+    if holder:IsShown() == show then return end
+    if InCombatLockdown() then return end -- retried on PLAYER_REGEN_ENABLED
+    holder:SetShown(show)
+end
+
 local function Refresh()
     if not MageCompanionDB or not MageCompanionDB.conjured then
-        holder:Hide()
+        SetShown(false)
         return
     end
     last = Scan()
@@ -177,7 +193,7 @@ local function Refresh()
             s.count:SetTextColor(1, 0.3, 0.3)
         end
     end
-    holder:Show()
+    SetShown(true)
 end
 
 -- Bag events can fire in bursts; refresh once per frame at most.
@@ -202,16 +218,18 @@ end
 
 function ns.ResetConjured()
     MageCompanionDB.conjuredPos = nil
+    if InCombatLockdown() then return end
     RestorePosition()
 end
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("BAG_UPDATE")
+ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 for _, e in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_LOGIN" then RestorePosition() end
+    if event == "PLAYER_LOGIN" or event == "PLAYER_REGEN_ENABLED" then RestorePosition() end
     QueueRefresh()
 end)
