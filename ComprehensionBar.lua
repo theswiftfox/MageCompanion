@@ -86,6 +86,7 @@ end
 
 local function FromSkillUpMessage(msg)
     if not (SKILL_UP_PATTERN and type(msg) == "string") then return end
+    if issecretvalue and issecretvalue(msg) then return end
     local name, value = msg:match(SKILL_UP_PATTERN)
     if Matches(name) then return tonumber(value) end
 end
@@ -171,10 +172,10 @@ local GLOW_A = 0.45
 local GLOW_C = { 0.55, 0.30, 1.0 }
 local GLOW_TEX = "Interface\\AddOns\\MageCompanion\\glow.tga"
 
-function ns.AddGlow(frame, size, alpha)
+function ns.AddGlow(frame, size, alpha, color)
     if not CreateColor then return end
     size, alpha = size or GLOW_SIZE, alpha or GLOW_A
-    local c = GLOW_C
+    local c = color or GLOW_C
 
     local function Strip(p1, p2, w, h, orient, inner, outer)
         local t = frame:CreateTexture(nil, "BACKGROUND", nil, -1)
