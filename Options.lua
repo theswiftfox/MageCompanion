@@ -45,11 +45,20 @@ function ns.CreateOptions()
         end)
     food:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", -2, -16)
 
+    local scroll = NewCheck(panel, "Comprehend Scroll macro",
+        "Keeps the 'MC Scroll' character macro casting Comprehend Scroll on a scroll in your bags.",
+        function() return MageCompanionDB.scrollMacro end,
+        function(on)
+            MageCompanionDB.scrollMacro = on and true or false
+            if on then ns.UpdateScrollMacro() end
+        end)
+    scroll:SetPoint("TOPLEFT", food, "BOTTOMLEFT", 0, -8)
+
     local compBar = NewCheck(panel, "Comprehension bar",
         "Shows your Comprehension skill as a bar on screen.",
         function() return MageCompanionDB.compBar end,
         function(on) ns.SetCompBarEnabled(on) end)
-    compBar:SetPoint("TOPLEFT", food, "BOTTOMLEFT", 0, -8)
+    compBar:SetPoint("TOPLEFT", scroll, "BOTTOMLEFT", 0, -8)
 
     local lock = NewCheck(panel, "Lock comprehension bar",
         "Stops the bar from being dragged.",
@@ -80,6 +89,27 @@ function ns.CreateOptions()
     conjReset:SetText("Reset tracker position")
     conjReset:SetPoint("TOPLEFT", conjLock, "BOTTOMLEFT", 4, -8)
     conjReset:SetScript("OnClick", function() ns.ResetConjured() end)
+
+    local shield = NewCheck(panel, "Shield bar",
+        "Shows the absorb left on Ice Barrier, Frost Ward and Fire Ward, and a timer for Mana Shield.",
+        function() return MageCompanionDB.shieldBar end,
+        function(on) ns.SetShieldBarEnabled(on) end)
+    shield:SetPoint("TOPLEFT", conjReset, "BOTTOMLEFT", -20, -16)
+
+    local shieldLock = NewCheck(panel, "Lock shield bar",
+        "Stops the bar from being dragged. While unlocked, the bar shows a preview so it can be placed.",
+        function() return MageCompanionDB.shieldBarLocked end,
+        function(on) ns.SetShieldBarLocked(on) end)
+    shieldLock:SetPoint("TOPLEFT", shield, "BOTTOMLEFT", 16, -4)
+
+    local shieldReset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    shieldReset:SetSize(160, 22)
+    shieldReset:SetText("Reset shield bar position")
+    shieldReset:SetPoint("TOPLEFT", shieldLock, "BOTTOMLEFT", 4, -8)
+    shieldReset:SetScript("OnClick", function() ns.ResetShieldBar() end)
+
+    panel:SetScript("OnShow", function() ns.PreviewShieldBar(true) end)
+    panel:SetScript("OnHide", function() ns.PreviewShieldBar(false) end)
 
     if Settings and Settings.RegisterCanvasLayoutCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)

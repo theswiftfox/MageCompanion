@@ -8,11 +8,14 @@ ns.PREFIX = "|cff69ccf0Mage Companion:|r "
 
 local DEFAULTS = {
     foodMacro = true,
+    scrollMacro = true,
     compBar = true,
     compBarLocked = false,
     compBarPos = nil,
     conjured = true,
     conjuredLocked = false,
+    shieldBar = true,
+    shieldBarLocked = false,
 }
 
 -------------------------------------------------------------------------------
@@ -93,6 +96,77 @@ function ns.UpdateFoodMacro()
 end
 
 -------------------------------------------------------------------------------
+--  Scroll macro
+-------------------------------------------------------------------------------
+local SCROLL_MACRO = "MC Scroll"
+local SCROLL_ICON = "INV_Misc_QuestionMark"
+
+-- Every item Comprehend Scroll can be used on.
+local SCROLLS = {
+    [211780] = true, [211784] = true, [211785] = true,
+    [211786] = true, [211787] = true, [211853] = true,
+    [211854] = true, [211855] = true, [213543] = true,
+    [213544] = true, [213545] = true, [213546] = true,
+    [213547] = true, [230904] = true, [230946] = true,
+    [231304] = true, [281015] = true, [281016] = true,
+    [281017] = true, [281018] = true
+}
+
+-- The spell only targets one item per cast, so the macro just needs the
+-- first scroll found in the bags.
+local function FirstScroll()
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local id = C_Container.GetContainerItemID(bag, slot)
+            if id and SCROLLS[id] then return id end
+        end
+    end
+end
+
+local function BuildScrollBody()
+    local lines = { "#showtooltip Comprehend Scroll", "/cast Comprehend Scroll" }
+    local id = FirstScroll()
+    if id then lines[#lines + 1] = "/use item:" .. id end
+    return table.concat(lines, "\n")
+end
+
+local scrollPending = false
+local scrollQueued = false
+
+-- Bag events fire in bursts and bag contents may not be ready at login,
+-- so update on the next frame.
+local function QueueScrollMacro()
+    if scrollQueued then return end
+    scrollQueued = true
+    C_Timer.After(0, function()
+        scrollQueued = false
+        ns.UpdateScrollMacro()
+    end)
+end
+
+function ns.UpdateScrollMacro()
+    if not MageCompanionDB.scrollMacro then return end
+    if InCombatLockdown() then scrollPending = true return end
+    scrollPending = false
+
+    local body = BuildScrollBody()
+    local index = GetMacroIndexByName(SCROLL_MACRO)
+    if index and index > 0 then
+        local _, _, oldBody = GetMacroInfo(index)
+        if oldBody ~= body then EditMacro(index, SCROLL_MACRO, SCROLL_ICON, body) end
+        return
+    end
+
+    local _, numPerChar = GetNumMacros()
+    if numPerChar >= (MAX_CHARACTER_MACROS or 18) then
+        print(ns.PREFIX .. "no free character macro slot for '" .. SCROLL_MACRO .. "'.")
+        return
+    end
+    CreateMacro(SCROLL_MACRO, SCROLL_ICON, body, true)
+    print(ns.PREFIX .. "created macro '" .. SCROLL_MACRO .. "' (character macros).")
+end
+
+-------------------------------------------------------------------------------
 --  Setup
 -------------------------------------------------------------------------------
 local f = CreateFrame("Frame")
@@ -100,6 +174,9 @@ f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("SPELLS_CHANGED")
 f:RegisterEvent("PLAYER_REGEN_ENABLED")
+f:RegisterEvent("BAG_UPDATE")
+f:RegisterEvent("BAG_UPDATE_DELAYED")
+f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
@@ -112,8 +189,13 @@ f:SetScript("OnEvent", function(_, event, arg1)
         return
     elseif event == "PLAYER_LOGIN" then
         ns.UpdateFoodMacro()
+        QueueScrollMacro()
     elseif event == "PLAYER_REGEN_ENABLED" then
         if pending then ns.UpdateFoodMacro() end
+        if scrollPending then ns.UpdateScrollMacro() end
+    elseif event == "BAG_UPDATE" or event == "BAG_UPDATE_DELAYED"
+        or event == "PLAYER_ENTERING_WORLD" then
+        QueueScrollMacro()
     else
         ns.UpdateFoodMacro()
     end
@@ -130,6 +212,13 @@ SlashCmdList.MAGECOMPANION = function(msg)
     elseif msg == "food off" then
         MageCompanionDB.foodMacro = false
         print(ns.PREFIX .. "food/drink macro off (existing macro is left alone).")
+    elseif msg == "scroll on" then
+        MageCompanionDB.scrollMacro = true
+        ns.UpdateScrollMacro()
+        print(ns.PREFIX .. "scroll macro on.")
+    elseif msg == "scroll off" then
+        MageCompanionDB.scrollMacro = false
+        print(ns.PREFIX .. "scroll macro off (existing macro is left alone).")
     elseif msg == "bar on" or msg == "bar off" then
         ns.SetCompBarEnabled(msg == "bar on")
         print(ns.PREFIX .. "comprehension bar " .. (msg == "bar on" and "on" or "off") .. ".")
@@ -142,6 +231,12 @@ SlashCmdList.MAGECOMPANION = function(msg)
     elseif msg == "conjured reset" then
         ns.ResetConjured()
         print(ns.PREFIX .. "conjured tracker position reset.")
+    elseif msg == "shield on" or msg == "shield off" then
+        ns.SetShieldBarEnabled(msg == "shield on")
+        print(ns.PREFIX .. "shield bar " .. (msg == "shield on" and "on" or "off") .. ".")
+    elseif msg == "shield reset" then
+        ns.ResetShieldBar()
+        print(ns.PREFIX .. "shield bar position reset.")
     elseif msg == "debug" then
         ns.DebugComprehension()
     elseif ns.OpenOptions then

@@ -5,4 +5,5 @@
 MageCompanion.lua
 ComprehensionBar.lua
 ConjuredTracker.lua
+ShieldBar.lua
 Options.lua
