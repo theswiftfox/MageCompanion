@@ -43,8 +43,8 @@ strip underneath for Mana Shield.
 
 1. Download `MageCompanion-<version>.zip` from the
    [latest release](https://github.com/theswiftfox/MageCompanion/releases/latest).
-2. Extract it into your client's `Interface/AddOns/` folder, so that you end
-   up with `Interface/AddOns/MageCompanion/MageCompanion.toc`.
+2. Extract it into `World of Warcraft/_forever_/Interface/AddOns/`, so that
+   you end up with `_forever_/Interface/AddOns/MageCompanion/MageCompanion.toc`.
 3. Restart the game or `/reload`.
 
 ## Usage
