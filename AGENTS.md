@@ -2,7 +2,7 @@
 
 Small World of Warcraft addon (Forever client, `## Interface: 16001`) with helpers
 for mages. It loads only for mages and is configured through `/mc` (options
-panel) or `/mc <food|scroll|bar|conjured|shield> <on|off|reset>`. Settings live in the
+panel) or `/mc <food|scroll|bar|conjured|shield|stats> <on|off|reset>`. Settings live in the
 per-character `MageCompanionDB`.
 
 - `MageCompanion.lua` — defaults, saved variables, slash commands, the
@@ -14,6 +14,8 @@ per-character `MageCompanionDB`.
   the bags; clicking casts the conjure spell (out of combat).
 - `ShieldBar.lua` — absorb bar for Ice Barrier / Frost Ward / Fire Ward and a
   timer strip for Mana Shield.
+- `SpellStats.lua` — adds damage per mana and damage per second of cast to
+  damage spell tooltips, parsed from the spell description; skips secrets.
 - `Options.lua` — the settings panel.
 
 Modules share the private `ns` table from `local _, ns = ...` and are loaded in

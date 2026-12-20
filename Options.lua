@@ -108,6 +108,12 @@ function ns.CreateOptions()
     shieldReset:SetPoint("TOPLEFT", shieldLock, "BOTTOMLEFT", 4, -8)
     shieldReset:SetScript("OnClick", function() ns.ResetShieldBar() end)
 
+    local stats = NewCheck(panel, "Spell stats in tooltips",
+        "Adds damage per mana and damage per second of cast time to damage spell tooltips (not shown where spell data is secret, e.g. in instances).",
+        function() return MageCompanionDB.spellStats end,
+        function(on) MageCompanionDB.spellStats = on and true or false end)
+    stats:SetPoint("TOPLEFT", shieldReset, "BOTTOMLEFT", -20, -16)
+
     panel:SetScript("OnShow", function() ns.PreviewShieldBar(true) end)
     panel:SetScript("OnHide", function() ns.PreviewShieldBar(false) end)
 

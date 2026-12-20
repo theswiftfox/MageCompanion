@@ -39,6 +39,18 @@ bags.
 Shows the absorb left on Ice Barrier, Frost Ward and Fire Ward, with a timer
 strip underneath for Mana Shield.
 
+### Spell stats in tooltips
+
+Damage spell tooltips get two extra lines to compare ranks and spells:
+
+- **Damage per mana**: average damage (including DoT / channel damage) divided
+  by the mana cost.
+- **Damage per sec of cast**: average damage divided by the cast time
+  (channel duration for channels; at least the 1.5 s global cooldown, so
+  instants are marked "GCD").
+
+Not shown where the client hides spell data (e.g. in instances).
+
 ## Installation
 
 1. Download `MageCompanion-<version>.zip` from the
@@ -58,6 +70,7 @@ strip underneath for Mana Shield.
 | `/mc bar on\|off\|reset` | Toggle / reset the comprehension bar |
 | `/mc conjured on\|off\|reset` | Toggle / reset the conjured tracker |
 | `/mc shield on\|off\|reset` | Toggle / reset the shield bar |
+| `/mc stats on\|off` | Toggle spell stats in tooltips |
 
 Turning a macro off leaves the existing macro alone. Settings are saved per
 character.

@@ -55,11 +55,21 @@ local function FromTradeSkillAPI()
     end
 end
 
+-- The cap is 5 x character level (300 at 60); it rises on level-up without
+-- any skill event, so the cached maximum can be stale.
+local function LevelCap()
+    local lvl = UnitLevel and UnitLevel("player")
+    if type(lvl) == "number" and lvl > 0 then return math.min(lvl * 5, 300) end
+end
+
 -- Last real reading, kept per character so the bar survives the API
 -- reporting 0/0 until the profession's data has been loaded.
 local function Cached()
     local c = MageCompanionDB and MageCompanionDB.compCache
-    if c and c.max and c.max > 0 then return c.rank, c.max, 0 end
+    if c and c.max and c.max > 0 then
+        local m = math.max(LevelCap() or c.max, c.rank or 0)
+        return c.rank, m, 0
+    end
 end
 
 local function Store(r, m)
@@ -362,6 +372,7 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("SKILL_LINES_CHANGED")
 ev:RegisterEvent("CHAT_MSG_SKILL")
+ev:RegisterEvent("PLAYER_LEVEL_UP")
 for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "SPELLS_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -369,11 +380,13 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     if event == "PLAYER_LOGIN" then
         RestorePosition()
         if C_Timer then C_Timer.After(3, Refresh) end
+    elseif event == "PLAYER_LEVEL_UP" then
+        if C_Timer then C_Timer.After(1, Refresh) end
     elseif event == "CHAT_MSG_SKILL" then
         local value = FromSkillUpMessage(arg1)
         if value then
             local c = MageCompanionDB.compCache
-            Store(value, (c and c.max and c.max > 0) and c.max or 300)
+            Store(value, LevelCap() or (c and c.max and c.max > 0 and c.max) or 300)
         end
     end
     Refresh()

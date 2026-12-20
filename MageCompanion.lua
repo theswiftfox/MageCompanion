@@ -16,6 +16,7 @@ local DEFAULTS = {
     conjuredLocked = false,
     shieldBar = true,
     shieldBarLocked = false,
+    spellStats = true,
 }
 
 -------------------------------------------------------------------------------
@@ -237,6 +238,9 @@ SlashCmdList.MAGECOMPANION = function(msg)
     elseif msg == "shield reset" then
         ns.ResetShieldBar()
         print(ns.PREFIX .. "shield bar position reset.")
+    elseif msg == "stats on" or msg == "stats off" then
+        MageCompanionDB.spellStats = msg == "stats on"
+        print(ns.PREFIX .. "spell stats in tooltips " .. (msg == "stats on" and "on" or "off") .. ".")
     elseif msg == "debug" then
         ns.DebugComprehension()
     elseif ns.OpenOptions then
