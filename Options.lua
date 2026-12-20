@@ -117,21 +117,11 @@ function ns.CreateOptions()
     panel:SetScript("OnShow", function() ns.PreviewShieldBar(true) end)
     panel:SetScript("OnHide", function() ns.PreviewShieldBar(false) end)
 
-    if Settings and Settings.RegisterCanvasLayoutCategory then
-        category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
-        Settings.RegisterAddOnCategory(category)
-    elseif InterfaceOptions_AddCategory then
-        InterfaceOptions_AddCategory(panel)
-        category = panel
-    end
+    category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+    Settings.RegisterAddOnCategory(category)
 end
 
 function ns.OpenOptions()
     if not category then return end
-    if Settings and Settings.OpenToCategory and category.GetID then
-        Settings.OpenToCategory(category:GetID())
-    elseif InterfaceOptionsFrame_OpenToCategory then
-        InterfaceOptionsFrame_OpenToCategory(category)
-        InterfaceOptionsFrame_OpenToCategory(category)
-    end
+    Settings.OpenToCategory(category:GetID())
 end

@@ -47,9 +47,7 @@ local FOOD = {
 }
 
 local function Known(spellID)
-    if IsPlayerSpell then return IsPlayerSpell(spellID) end
-    if IsSpellKnown then return IsSpellKnown(spellID) end
-    return C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(spellID)
+    return C_SpellBook.IsSpellKnown(spellID)
 end
 
 local function Highest(list)

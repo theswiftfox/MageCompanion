@@ -19,11 +19,11 @@ end
 
 -- Classic-style skill list.
 local function FromSkillLines()
-    if not (GetNumSkillLines and GetSkillLineInfo) then return end
-    for i = 1, GetNumSkillLines() do
-        local name, isHeader, _, rank, temp, modifier, maxRank = GetSkillLineInfo(i)
-        if not isHeader and Matches(name) then
-            return rank or 0, maxRank or 300, (temp or 0) + (modifier or 0)
+    if not (C_SkillInfo and C_SkillInfo.GetNumSkillLines) then return end
+    for i = 1, C_SkillInfo.GetNumSkillLines() do
+        local s = C_SkillInfo.GetSkillLineInfo(i)
+        if s and not s.isHeader and Matches(s.name) then
+            return s.rank or 0, s.maxRank or 300, (s.tempPoints or 0) + (s.modifier or 0)
         end
     end
 end
@@ -104,14 +104,14 @@ end
 function ns.DebugComprehension()
     local P = ns.PREFIX
     print(P .. "debug")
-    print("  GetNumSkillLines: " .. tostring(GetNumSkillLines ~= nil)
+    print("  C_SkillInfo: " .. tostring(C_SkillInfo ~= nil)
         .. ", GetProfessions: " .. tostring(GetProfessions ~= nil)
         .. ", C_TradeSkillUI: " .. tostring(C_TradeSkillUI ~= nil))
-    if GetNumSkillLines and GetSkillLineInfo then
-        for i = 1, GetNumSkillLines() do
-            local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
-            print(("  skill %d: %s%s %s/%s"):format(i, tostring(name),
-                isHeader and " [header]" or "", tostring(rank), tostring(maxRank)))
+    if C_SkillInfo and C_SkillInfo.GetNumSkillLines then
+        for i = 1, C_SkillInfo.GetNumSkillLines() do
+            local s = C_SkillInfo.GetSkillLineInfo(i) or {}
+            print(("  skill %d: %s%s %s/%s"):format(i, tostring(s.name),
+                s.isHeader and " [header]" or "", tostring(s.rank), tostring(s.maxRank)))
         end
     end
     if GetProfessions and GetProfessionInfo then
@@ -264,8 +264,7 @@ local icon = iconFrame:CreateTexture(nil, "ARTWORK")
 icon:SetPoint("TOPLEFT", 3, -3)
 icon:SetPoint("BOTTOMRIGHT", -3, 3)
 icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-local tex = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(COMPREHEND_SPELL))
-    or (GetSpellTexture and GetSpellTexture(COMPREHEND_SPELL))
+local tex = C_Spell.GetSpellTexture(COMPREHEND_SPELL)
 icon:SetTexture(tex or "Interface\\Icons\\INV_Scroll_03")
 
 local text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -321,7 +320,7 @@ local function Refresh()
     end
     local r, m, b = GetComprehension()
     if not r then
-        local known = IsPlayerSpell and IsPlayerSpell(COMPREHEND_SPELL)
+        local known = C_SpellBook.IsSpellKnown(COMPREHEND_SPELL)
         if not known then
             bar:Hide()
             return

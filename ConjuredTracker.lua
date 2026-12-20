@@ -22,18 +22,12 @@ end
 -------------------------------------------------------------------------------
 --  Bag scan
 -------------------------------------------------------------------------------
-local GetNumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+local GetNumSlots = C_Container.GetContainerNumSlots
 local NUM_BAGS = NUM_BAG_SLOTS or 4
 
 local function SlotInfo(bag, slot)
-    if C_Container and C_Container.GetContainerItemInfo then
-        local info = C_Container.GetContainerItemInfo(bag, slot)
-        if info then return info.itemID, info.stackCount end
-        return
-    end
-    local _, count, _, _, _, _, link, _, _, id = GetContainerItemInfo(bag, slot)
-    if not id and link then id = tonumber(link:match("item:(%d+)")) end
-    return id, count
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if info then return info.itemID, info.stackCount end
 end
 
 -- Returns, per kind: total count, stacks (bag slots), and per-item counts.
@@ -61,14 +55,11 @@ local function Scan()
 end
 
 local function ItemIcon(id)
-    if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(id) end
-    if GetItemIcon then return GetItemIcon(id) end
+    return C_Item.GetItemIconByID(id)
 end
 
 local function ItemName(id)
-    local name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id))
-        or (GetItemInfo and GetItemInfo(id))
-    return name or ("item " .. id)
+    return C_Item.GetItemNameByID(id) or ("item " .. id)
 end
 
 -------------------------------------------------------------------------------

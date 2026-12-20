@@ -45,13 +45,11 @@ local function IsSecret(v)
 end
 
 local function SpellName(id)
-    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
-    if GetSpellInfo then return (GetSpellInfo(id)) end
+    return C_Spell.GetSpellName(id)
 end
 
 local function SpellIcon(id)
-    return (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id))
-        or (GetSpellTexture and GetSpellTexture(id))
+    return C_Spell.GetSpellTexture(id)
 end
 
 -- Rank IDs may differ on this client; fall back to the (localized) name.
@@ -90,7 +88,7 @@ end
 local function LearnAllMax()
     if InCombatLockdown() then return end
     for id, s in pairs(BY_ID) do
-        if s.absorb and IsPlayerSpell and IsPlayerSpell(id) then LearnMax(id) end
+        if s.absorb and C_SpellBook.IsSpellKnown(id) then LearnMax(id) end
     end
 end
 
