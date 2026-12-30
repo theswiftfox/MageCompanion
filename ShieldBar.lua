@@ -7,6 +7,7 @@ if not ns.isMage then return end
 -- of combat), the timer from our own cast, and the fill from the client.
 
 local WIDTH, HEIGHT = 220, 16
+local MEDIA = "Interface\\AddOns\\MageCompanion\\media\\"
 local MANA_HEIGHT = 6
 
 -- Spell IDs per rank. `absorb = false` means the shield isn't part of
@@ -170,7 +171,9 @@ Paint(mana:GetStatusBarTexture(), BY_NAME["Mana Shield"])
 -------------------------------------------------------------------------------
 --  State
 -------------------------------------------------------------------------------
--- active = { shield, spellID, expires, duration }
+-- Absorb shields up, by key: { shield, spellID, started, expires, duration }.
+-- `active` is the newest one, which styles the bar.
+local absorbs = {}
 local active, manaActive
 
 local function Style(s, spellID)
@@ -181,18 +184,34 @@ local function Style(s, spellID)
     label:SetText(s.name)
 end
 
+-- Sum of the known maxima of all absorb shields up; the client's total
+-- covers all of them.
+local function TotalMax()
+    local total, known = 0, MageCompanionDB.shieldMax or {}
+    for _, e in pairs(absorbs) do total = total + (known[e.spellID] or 1000) end
+    return total > 0 and total or 1
+end
+
+local UpdateEffect, LayoutEffect
+
 local function UpdateAbsorb()
     if not active then return end
     local ok, v = pcall(UnitGetTotalAbsorbs, "player")
     if not ok or v == nil then return end
     bar:SetValue(v)
     pcall(amount.SetText, amount, v)
+    UpdateEffect(v)
+end
+
+local function UseEffects()
+    return MageCompanionDB.shieldStyle == "effects"
 end
 
 local function Layout()
     local enabled = MageCompanionDB and MageCompanionDB.shieldBar
     local unlocked = enabled and not MageCompanionDB.shieldBarLocked and ns.shieldPreview
-    if not enabled or (not active and not manaActive and not unlocked) then
+    LayoutEffect(enabled and UseEffects(), unlocked)
+    if not enabled or UseEffects() or (not active and not manaActive and not unlocked) then
         bar:Hide()
         return
     end
@@ -214,24 +233,37 @@ local function Start(s, spellID)
     local now = GetTime()
     local entry = { shield = s, spellID = spellID, started = now, expires = now + s.duration, duration = s.duration }
     if s.absorb then
+        if not InCombatLockdown() then LearnMax(spellID) end
+        absorbs[s.key] = entry
         active = entry
         Style(s, spellID)
-        local max = (not InCombatLockdown() and LearnMax(spellID))
-            or (MageCompanionDB.shieldMax and MageCompanionDB.shieldMax[spellID])
-        -- Without a known maximum, scale the bar on a generous guess so it
-        -- still drains; the number shown is exact either way.
-        bar:SetMinMaxValues(0, max or 1000)
-        UpdateAbsorb()
+        -- Without a known maximum, scale on a generous guess so it still
+        -- drains; the number shown is exact either way.
+        bar:SetMinMaxValues(0, TotalMax())
     else
         manaActive = entry
     end
     Layout()
+    UpdateAbsorb()
 end
 
-local function Stop(which)
-    if which == "absorb" then active = nil else manaActive = nil end
+local function Stop(entry)
+    if entry.shield.absorb then
+        absorbs[entry.shield.key] = nil
+        active = nil
+        for _, e in pairs(absorbs) do
+            if not active or e.started > active.started then active = e end
+        end
+        if active then
+            Style(active.shield, active.spellID)
+            bar:SetMinMaxValues(0, TotalMax())
+        end
+    else
+        manaActive = nil
+    end
     if manaActive and not active then Style(manaActive.shield, manaActive.spellID) end
     Layout()
+    UpdateAbsorb()
 end
 
 -- Out of combat the aura can be read; use it to end a shield that broke
@@ -254,59 +286,280 @@ local function ReadAura(entry)
 end
 
 local function CheckAuras()
-    if active and ReadAura(active) == "gone" then Stop("absorb") end
-    if manaActive and ReadAura(manaActive) == "gone" then Stop("mana") end
+    for _, e in pairs(absorbs) do
+        if ReadAura(e) == "gone" then Stop(e) end
+    end
+    if manaActive and ReadAura(manaActive) == "gone" then Stop(manaActive) end
 end
 
-bar:SetScript("OnUpdate", function()
-    local now = GetTime()
-    if active then
-        local left = active.expires - now
-        if left <= 0 then Stop("absorb") return end
-        timer:SetFormattedText("%ds", math.ceil(left))
-    else
-        timer:SetText("")
+-- Seconds left on the shield that runs out first, and whether any is up.
+local function TimeLeft(now)
+    for _, e in pairs(absorbs) do
+        if e.expires - now <= 0 then Stop(e) return end
     end
+    if manaActive and manaActive.expires - now <= 0 then Stop(manaActive) return end
+    local left
+    for _, e in pairs(absorbs) do
+        local l = e.expires - now
+        if not left or l < left then left = l end
+    end
+    if manaActive and not left then left = manaActive.expires - now end
+    return left
+end
+
+-- Text and strip only change visibly a few times a second.
+local barAcc = 0
+bar:SetScript("OnUpdate", function(_, elapsed)
+    barAcc = barAcc + elapsed
+    if barAcc < 0.1 then return end
+    barAcc = 0
+    local now = GetTime()
+    local left = TimeLeft(now)
+    timer:SetText(left and string.format("%ds", math.ceil(left)) or "")
     if manaActive then
-        local left = manaActive.expires - now
-        if left <= 0 then Stop("mana") return end
-        mana:SetValue(left / manaActive.duration)
-        if not active then timer:SetFormattedText("%ds", math.ceil(left)) end
+        mana:SetValue((manaActive.expires - now) / manaActive.duration)
+    end
+end)
+
+-------------------------------------------------------------------------------
+--  Effects: a shape that drains instead of the bar, and a screen tint
+-------------------------------------------------------------------------------
+-- frost: Ice Barrier / Frost Ward alone; fire: Fire Ward alone; arcane: more
+-- than one shield up (or Mana Shield alone, without the screen tint).
+local LOOKS = {
+    frost  = { tex = "crystal", w = 96, h = 96, screen = "frost",  glow = { 0.55, 0.85, 1.00 } },
+    fire   = { tex = "flame",   w = 96, h = 96, screen = nil,      glow = { 1.00, 0.55, 0.15 } },
+    arcane = { tex = "shield",  w = 96, h = 96, screen = "arcane", glow = { 0.70, 0.40, 1.00 } },
+}
+
+local fx = CreateFrame("StatusBar", "MageCompanionShieldEffect", UIParent)
+fx:SetOrientation("VERTICAL")
+fx:SetMinMaxValues(0, 1)
+fx:SetValue(0)
+fx:SetClampedToScreen(true)
+fx:SetMovable(true)
+fx:EnableMouse(true)
+fx:RegisterForDrag("LeftButton")
+fx:SetPoint("TOP", UIParent, "TOP", 0, -160)
+fx:Hide()
+
+-- Empty silhouette behind the fill, and a soft pulse around it.
+local fxBack = fx:CreateTexture(nil, "BACKGROUND")
+fxBack:SetAllPoints()
+fxBack:SetVertexColor(0.15, 0.15, 0.22, 0.75)
+fxBack:SetDesaturated(true)
+
+local fxGlow = fx:CreateTexture(nil, "BACKGROUND", nil, -1)
+fxGlow:SetPoint("TOPLEFT", -10, 10)
+fxGlow:SetPoint("BOTTOMRIGHT", 10, -10)
+fxGlow:SetBlendMode("ADD")
+
+local fxAmount = fx:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+fxAmount:SetPoint("CENTER")
+fxAmount:SetShadowOffset(1, -1)
+
+local fxTimer = fx:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+fxTimer:SetPoint("TOP", fx, "BOTTOM", 0, -2)
+fxTimer:SetShadowOffset(1, -1)
+
+-- Full-screen tint; never takes the mouse.
+local screen = CreateFrame("Frame", nil, UIParent)
+screen:SetAllPoints(UIParent)
+screen:SetFrameStrata("BACKGROUND")
+screen:EnableMouse(false)
+screen:Hide()
+local screenTex = screen:CreateTexture(nil, "BACKGROUND")
+screenTex:SetAllPoints()
+screenTex:SetBlendMode("BLEND")
+
+-- Ice Block: a heavier, darker frozen-over screen while it lasts, on top of
+-- the other tints. The aura can't be read in combat, so it runs on a timer.
+local SCREEN_KEYS = { frost = "screenFrost", arcane = "screenArcane", iceblock = "screenIceBlock" }
+
+function ns.ScreenEnabled(which)
+    return MageCompanionDB[SCREEN_KEYS[which]] ~= false
+end
+
+-- 0..1 multiplier on all full-screen tints.
+function ns.ScreenStrength()
+    local v = MageCompanionDB.shieldScreenStrength
+    return type(v) == "number" and math.max(0, math.min(1, v)) or 0.6
+end
+
+local ICE_BLOCK = { name = "Ice Block", duration = 10, ids = { 11958, 27619, 45438 } }
+local ICE_BY_ID = {}
+for _, id in ipairs(ICE_BLOCK.ids) do ICE_BY_ID[id] = true end
+
+local function IsIceBlock(spellID)
+    if IsSecret(spellID) then return false end
+    if ICE_BY_ID[spellID] then return true end
+    local name = SpellName(spellID)
+    return name ~= nil and not IsSecret(name) and name == SpellName(ICE_BLOCK.ids[1])
+end
+
+local iceBlock
+
+local ice = CreateFrame("Frame", nil, UIParent)
+ice:SetAllPoints(UIParent)
+ice:SetFrameStrata("BACKGROUND")
+ice:SetFrameLevel(screen:GetFrameLevel() + 1)
+ice:EnableMouse(false)
+ice:Hide()
+local iceTex = ice:CreateTexture(nil, "BACKGROUND")
+iceTex:SetAllPoints()
+iceTex:SetTexture(MEDIA .. "iceblock")
+
+local function IceBlockAllowed()
+    return MageCompanionDB.shieldBar and MageCompanionDB.shieldStyle == "effects"
+        and ns.ScreenEnabled("iceblock")
+end
+
+local function StopIceBlock()
+    iceBlock = nil
+    ice:Hide()
+end
+
+local function StartIceBlock(spellID)
+    if not IceBlockAllowed() then return end
+    local now = GetTime()
+    iceBlock = { spellID = spellID, started = now, expires = now + ICE_BLOCK.duration, duration = ICE_BLOCK.duration }
+    ice:SetAlpha(0)
+    ice:Show()
+end
+
+local function CheckIceBlock()
+    if iceBlock and (not IceBlockAllowed() or ReadAura(iceBlock) == "gone") then StopIceBlock() end
+end
+
+local iceAcc = 0
+ice:SetScript("OnUpdate", function(_, elapsed)
+    if not iceBlock then ice:Hide() return end
+    iceAcc = iceAcc + elapsed
+    if iceAcc < 0.03 then return end
+    iceAcc = 0
+    local now = GetTime()
+    local left = iceBlock.expires - now
+    if left <= 0 then StopIceBlock() return end
+    -- Freeze over fast, breathe while held, thaw over the last second.
+    local a = math.min(1, (now - iceBlock.started) / 0.25, left)
+    ice:SetAlpha(a * (0.9 + 0.1 * math.sin(now * 2)) * ns.ScreenStrength())
+end)
+
+local look, lookName
+
+local function PickLook()
+    local n, only = 0, nil
+    for key in pairs(absorbs) do n, only = n + 1, key end
+    if manaActive then n = n + 1 end
+    if n == 0 then return nil end
+    if n > 1 then return "arcane", true end
+    if only == "fireward" then return "fire", true end
+    if only then return "frost", true end
+    return "arcane", false
+end
+
+local function ApplyLook(name, withScreen)
+    if name ~= lookName then
+        lookName, look = name, LOOKS[name]
+        local tex = MEDIA .. look.tex
+        fx:SetStatusBarTexture(tex)
+        fxBack:SetTexture(tex)
+        fxGlow:SetTexture(tex)
+        fxGlow:SetVertexColor(look.glow[1], look.glow[2], look.glow[3], 0.5)
+        fx:SetSize(look.w, look.h)
+    end
+    if withScreen and look.screen and ns.ScreenEnabled(look.screen) then
+        screenTex:SetTexture(MEDIA .. look.screen)
+        screen:Show()
+    else
+        screen:Hide()
+    end
+end
+
+function UpdateEffect(v)
+    if not fx:IsShown() then return end
+    fx:SetMinMaxValues(0, TotalMax())
+    fx:SetValue(v)
+    pcall(fxAmount.SetText, fxAmount, v)
+end
+
+function LayoutEffect(on, unlocked)
+    CheckIceBlock()
+    local name, withScreen = PickLook()
+    if not on or (not name and not unlocked) then
+        fx:Hide()
+        screen:Hide()
+        return
+    end
+    if name then
+        ApplyLook(name, withScreen)
+        if not active then
+            -- Mana Shield alone: the timer drains the shield.
+            fx:SetMinMaxValues(0, 1)
+            fxAmount:SetText("")
+        end
+    else
+        ApplyLook("frost", false)
+        fx:SetMinMaxValues(0, 1)
+        fx:SetValue(0.6)
+        fxAmount:SetText("")
+        fxTimer:SetText("")
+    end
+    fx:Show()
+end
+
+local fxAcc = 0
+fx:SetScript("OnUpdate", function(_, elapsed)
+    fxAcc = fxAcc + elapsed
+    if fxAcc < 0.05 then return end
+    fxAcc = 0
+    local now = GetTime()
+    fxGlow:SetAlpha(0.35 + 0.25 * math.sin(now * 3))
+    if screen:IsShown() then screen:SetAlpha((0.55 + 0.1 * math.sin(now * 1.5)) * ns.ScreenStrength()) end
+    if not (active or manaActive) then return end
+    local left = TimeLeft(now)
+    fxTimer:SetText(left and string.format("%ds", math.ceil(left)) or "")
+    if manaActive and not active then
+        fx:SetValue((manaActive.expires - now) / manaActive.duration)
     end
 end)
 
 -------------------------------------------------------------------------------
 --  Moving
 -------------------------------------------------------------------------------
-local function SavePosition()
-    local point, _, relPoint, x, y = bar:GetPoint(1)
-    MageCompanionDB.shieldBarPos = { point, relPoint, x, y }
-end
-
+-- The bar and the effect share one saved position.
 local function RestorePosition()
     local p = MageCompanionDB.shieldBarPos
-    bar:ClearAllPoints()
-    if p then
-        bar:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-    else
-        bar:SetPoint("TOP", UIParent, "TOP", 0, -160)
+    for _, f in ipairs({ bar, fx }) do
+        f:ClearAllPoints()
+        if p then
+            f:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+        else
+            f:SetPoint("TOP", UIParent, "TOP", 0, -160)
+        end
     end
 end
 
-bar:SetScript("OnDragStart", function(self)
-    if not MageCompanionDB.shieldBarLocked and not InCombatLockdown() then self:StartMoving() end
-end)
-bar:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    SavePosition()
-end)
+local function SavePosition(f)
+    local point, _, relPoint, x, y = f:GetPoint(1)
+    MageCompanionDB.shieldBarPos = { point, relPoint, x, y }
+    RestorePosition()
+end
 
-bar:SetScript("OnEnter", function(self)
+local function OnDragStart(self)
+    if not MageCompanionDB.shieldBarLocked and not InCombatLockdown() then self:StartMoving() end
+end
+local function OnDragStop(self)
+    self:StopMovingOrSizing()
+    SavePosition(self)
+end
+
+local function OnEnter(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:AddLine("Shields", 0.55, 0.80, 1.0)
-    if active then
-        local max = MageCompanionDB.shieldMax and MageCompanionDB.shieldMax[active.spellID]
-        GameTooltip:AddDoubleLine(active.shield.name, max and ("max " .. max) or "max unknown", 1, 1, 1, 0.7, 0.7, 0.7)
+    for _, e in pairs(absorbs) do
+        local max = MageCompanionDB.shieldMax and MageCompanionDB.shieldMax[e.spellID]
+        GameTooltip:AddDoubleLine(e.shield.name, max and ("max " .. max) or "max unknown", 1, 1, 1, 0.7, 0.7, 0.7)
     end
     if manaActive then
         GameTooltip:AddDoubleLine("Mana Shield", "timer only", 1, 1, 1, 0.7, 0.7, 0.7)
@@ -315,8 +568,14 @@ bar:SetScript("OnEnter", function(self)
         GameTooltip:AddLine("Drag to move.", 0.6, 0.6, 0.6)
     end
     GameTooltip:Show()
-end)
-bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+for _, f in ipairs({ bar, fx }) do
+    f:SetScript("OnDragStart", OnDragStart)
+    f:SetScript("OnDragStop", OnDragStop)
+    f:SetScript("OnEnter", OnEnter)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
 
 -------------------------------------------------------------------------------
 --  Public
@@ -328,6 +587,19 @@ end
 
 function ns.SetShieldBarLocked(on)
     MageCompanionDB.shieldBarLocked = on and true or false
+    Layout()
+end
+
+-- "bar" or "effects".
+function ns.SetShieldStyle(style)
+    MageCompanionDB.shieldStyle = style == "effects" and "effects" or "bar"
+    Layout()
+    UpdateAbsorb()
+end
+
+-- which: "frost", "arcane" or "iceblock".
+function ns.SetShieldScreen(which, on)
+    MageCompanionDB[SCREEN_KEYS[which]] = on and true or false
     Layout()
 end
 
@@ -354,6 +626,9 @@ end
 -------------------------------------------------------------------------------
 --  Events
 -------------------------------------------------------------------------------
+-- Reads ~20 spell descriptions; SPELLS_CHANGED comes in bursts.
+local QueueLearnAllMax = ns.Debounce(1, LearnAllMax)
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("SPELLS_CHANGED")
@@ -367,9 +642,10 @@ ev:SetScript("OnEvent", function(_, event, _, _, spellID)
         LearnAllMax()
         Layout()
     elseif event == "SPELLS_CHANGED" then
-        LearnAllMax()
+        QueueLearnAllMax()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         if not MageCompanionDB.shieldBar then return end
+        if IsIceBlock(spellID) then StartIceBlock(spellID) return end
         local s = ShieldFor(spellID)
         if s then
             Start(s, spellID)
@@ -381,8 +657,10 @@ ev:SetScript("OnEvent", function(_, event, _, _, spellID)
     elseif event == "UNIT_AURA" then
         UpdateAbsorb()
         CheckAuras()
+        CheckIceBlock()
     elseif event == "PLAYER_REGEN_ENABLED" then
         CheckAuras()
+        CheckIceBlock()
         LearnAllMax()
     end
 end)

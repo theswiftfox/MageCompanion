@@ -6,5 +6,6 @@ MageCompanion.lua
 ComprehensionBar.lua
 ConjuredTracker.lua
 ShieldBar.lua
+TravelWheel.lua
 SpellStats.lua
 Options.lua

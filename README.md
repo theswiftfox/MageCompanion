@@ -39,6 +39,13 @@ bags.
 Shows the absorb left on Ice Barrier, Frost Ward and Fire Ward, with a timer
 strip underneath for Mana Shield.
 
+Optionally (`/mc shield effects`, or the options panel) the bar is replaced by
+effects: a draining ice crystal and a frosty screen edge for Ice Barrier /
+Frost Ward, a draining flame for Fire Ward, and a round arcane shield with an
+arcane screen edge when several shields are up. While Ice Block is active
+the screen freezes over in a darker, heavier frost. The screen edge can be turned
+off separately.
+
 ### Spell stats in tooltips
 
 Damage spell tooltips get two extra lines to compare ranks and spells:
@@ -70,7 +77,9 @@ Not shown where the client hides spell data (e.g. in instances).
 | `/mc bar on\|off\|reset` | Toggle / reset the comprehension bar |
 | `/mc conjured on\|off\|reset` | Toggle / reset the conjured tracker |
 | `/mc shield on\|off\|reset` | Toggle / reset the shield bar |
+| `/mc shield bar\|effects` | Show shields as a bar or as effects |
 | `/mc stats on\|off` | Toggle spell stats in tooltips |
+| `/mc travel on\|off\|reset` | Toggle / reset the travel wheel |
 
 Turning a macro off leaves the existing macro alone. Settings are saved per
 character.

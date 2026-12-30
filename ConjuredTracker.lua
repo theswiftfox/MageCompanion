@@ -189,14 +189,9 @@ end
 
 -- Bag events can fire in bursts; refresh once per frame at most.
 local queued = false
-local function QueueRefresh()
-    if queued then return end
-    queued = true
-    C_Timer.After(0, function()
-        queued = false
-        Refresh()
-    end)
-end
+local QueueRefresh = ns.Debounce(0.2, function() Refresh() end)
+-- Fires for every item the client looks up anywhere (tooltips, loot, chat).
+local QueueItemInfo = ns.Debounce(1, function() Refresh() end)
 
 function ns.SetConjuredEnabled(on)
     MageCompanionDB.conjured = on and true or false
@@ -215,12 +210,11 @@ end
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
-ev:RegisterEvent("BAG_UPDATE")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 for _, e in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" or event == "PLAYER_REGEN_ENABLED" then RestorePosition() end
-    QueueRefresh()
+    if event == "GET_ITEM_INFO_RECEIVED" then QueueItemInfo() else QueueRefresh() end
 end)

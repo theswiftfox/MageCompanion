@@ -6,6 +6,21 @@ if not ns.isMage then return end
 
 ns.PREFIX = "|cff69ccf0Mage Companion:|r "
 
+-- Returns a function that runs `fn` once, `delay` seconds after the last of a
+-- burst of calls has started it (events like SPELLS_CHANGED, BAG_UPDATE and
+-- GET_ITEM_INFO_RECEIVED fire many times in a row).
+function ns.Debounce(delay, fn)
+    local queued = false
+    return function()
+        if queued then return end
+        queued = true
+        C_Timer.After(delay, function()
+            queued = false
+            fn()
+        end)
+    end
+end
+
 local DEFAULTS = {
     foodMacro = true,
     scrollMacro = true,
@@ -16,7 +31,14 @@ local DEFAULTS = {
     conjuredLocked = false,
     shieldBar = true,
     shieldBarLocked = false,
+    shieldStyle = "bar",
+    screenFrost = true,
+    screenArcane = true,
+    screenIceBlock = true,
+    shieldScreenStrength = 0.6,
     spellStats = true,
+    travel = true,
+    travelLocked = false,
 }
 
 -------------------------------------------------------------------------------
@@ -130,18 +152,10 @@ local function BuildScrollBody()
 end
 
 local scrollPending = false
-local scrollQueued = false
 
--- Bag events fire in bursts and bag contents may not be ready at login,
--- so update on the next frame.
-local function QueueScrollMacro()
-    if scrollQueued then return end
-    scrollQueued = true
-    C_Timer.After(0, function()
-        scrollQueued = false
-        ns.UpdateScrollMacro()
-    end)
-end
+-- Bag events fire in bursts and bag contents may not be ready at login.
+local QueueScrollMacro = ns.Debounce(0.2, function() ns.UpdateScrollMacro() end)
+local QueueFoodMacro = ns.Debounce(0.5, function() ns.UpdateFoodMacro() end)
 
 function ns.UpdateScrollMacro()
     if not MageCompanionDB.scrollMacro then return end
@@ -173,7 +187,6 @@ f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("SPELLS_CHANGED")
 f:RegisterEvent("PLAYER_REGEN_ENABLED")
-f:RegisterEvent("BAG_UPDATE")
 f:RegisterEvent("BAG_UPDATE_DELAYED")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:SetScript("OnEvent", function(_, event, arg1)
@@ -192,11 +205,10 @@ f:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if pending then ns.UpdateFoodMacro() end
         if scrollPending then ns.UpdateScrollMacro() end
-    elseif event == "BAG_UPDATE" or event == "BAG_UPDATE_DELAYED"
-        or event == "PLAYER_ENTERING_WORLD" then
+    elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_ENTERING_WORLD" then
         QueueScrollMacro()
     else
-        ns.UpdateFoodMacro()
+        QueueFoodMacro()
     end
 end)
 
@@ -233,9 +245,18 @@ SlashCmdList.MAGECOMPANION = function(msg)
     elseif msg == "shield on" or msg == "shield off" then
         ns.SetShieldBarEnabled(msg == "shield on")
         print(ns.PREFIX .. "shield bar " .. (msg == "shield on" and "on" or "off") .. ".")
+    elseif msg == "shield bar" or msg == "shield effects" then
+        ns.SetShieldStyle(msg:sub(8))
+        print(ns.PREFIX .. "shields shown as " .. (msg == "shield bar" and "a bar" or "effects") .. ".")
     elseif msg == "shield reset" then
         ns.ResetShieldBar()
         print(ns.PREFIX .. "shield bar position reset.")
+    elseif msg == "travel on" or msg == "travel off" then
+        ns.SetTravelEnabled(msg == "travel on")
+        print(ns.PREFIX .. "travel wheel " .. (msg == "travel on" and "on" or "off") .. ".")
+    elseif msg == "travel reset" then
+        ns.ResetTravel()
+        print(ns.PREFIX .. "travel wheel position reset.")
     elseif msg == "stats on" or msg == "stats off" then
         MageCompanionDB.spellStats = msg == "stats on"
         print(ns.PREFIX .. "spell stats in tooltips " .. (msg == "stats on" and "on" or "off") .. ".")

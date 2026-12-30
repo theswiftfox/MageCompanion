@@ -25,8 +25,19 @@ end
 
 function ns.CreateOptions()
     if category then return end
-    local panel = CreateFrame("Frame")
-    panel.name = "Mage Companion"
+    -- The settings canvas has a fixed height, so the controls live on a
+    -- scroll child.
+    local outer = CreateFrame("Frame")
+    outer.name = "Mage Companion"
+
+    local scrollFrame = CreateFrame("ScrollFrame", nil, outer, "UIPanelScrollFrameTemplate")
+    scrollFrame:SetPoint("TOPLEFT", 0, -4)
+    scrollFrame:SetPoint("BOTTOMRIGHT", -26, 4)
+
+    local panel = CreateFrame("Frame", nil, scrollFrame)
+    panel:SetSize(1, 1)
+    scrollFrame:SetScrollChild(panel)
+    scrollFrame:SetScript("OnSizeChanged", function(self, w) panel:SetWidth(w) end)
 
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
@@ -102,10 +113,54 @@ function ns.CreateOptions()
         function(on) ns.SetShieldBarLocked(on) end)
     shieldLock:SetPoint("TOPLEFT", shield, "BOTTOMLEFT", 16, -4)
 
+    local shieldFx = NewCheck(panel, "Shield effects instead of bar",
+        "Ice Barrier / Frost Ward: an ice crystal that drains. Fire Ward: a flame. Several shields at once: a round arcane shield.",
+        function() return MageCompanionDB.shieldStyle == "effects" end,
+        function(on) ns.SetShieldStyle(on and "effects" or "bar") end)
+    shieldFx:SetPoint("TOPLEFT", shieldLock, "BOTTOMLEFT", 0, -4)
+
+    local screenChecks = {
+        { "frost",    "Frost screen edge", "Frost around the screen while Ice Barrier or Frost Ward is the only shield up." },
+        { "arcane",   "Arcane screen edge", "Arcane glow around the screen while several shields are up." },
+        { "iceblock", "Ice Block freeze", "Heavy, darker frost over the screen while Ice Block is active." },
+    }
+    local prev, prevX = shieldFx, 16
+    for _, c in ipairs(screenChecks) do
+        local which = c[1]
+        local cb = NewCheck(panel, c[2], c[3] .. " Needs shield effects.",
+            function() return ns.ScreenEnabled(which) end,
+            function(on) ns.SetShieldScreen(which, on) end)
+        cb:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", prevX, -4)
+        prev, prevX = cb, 0
+    end
+    local shieldScreen = prev
+
+    local strength = CreateFrame("Slider", nil, panel, "OptionsSliderTemplate")
+    strength:SetWidth(180)
+    strength:SetMinMaxValues(0, 100)
+    strength:SetValueStep(5)
+    strength:SetObeyStepOnDrag(true)
+    strength:SetPoint("TOPLEFT", shieldScreen, "BOTTOMLEFT", 8, -18)
+    if strength.Low then strength.Low:SetText("0%") end
+    if strength.High then strength.High:SetText("100%") end
+    local function StrengthLabel(v)
+        if strength.Text then strength.Text:SetFormattedText("Screen effect strength: %d%%", v) end
+    end
+    strength:SetScript("OnShow", function(self)
+        local v = math.floor(ns.ScreenStrength() * 100 + 0.5)
+        self:SetValue(v)
+        StrengthLabel(v)
+    end)
+    strength:SetScript("OnValueChanged", function(_, v)
+        v = math.floor(v + 0.5)
+        MageCompanionDB.shieldScreenStrength = v / 100
+        StrengthLabel(v)
+    end)
+
     local shieldReset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     shieldReset:SetSize(160, 22)
     shieldReset:SetText("Reset shield bar position")
-    shieldReset:SetPoint("TOPLEFT", shieldLock, "BOTTOMLEFT", 4, -8)
+    shieldReset:SetPoint("TOPLEFT", strength, "BOTTOMLEFT", -20, -20)
     shieldReset:SetScript("OnClick", function() ns.ResetShieldBar() end)
 
     local stats = NewCheck(panel, "Spell stats in tooltips",
@@ -114,10 +169,37 @@ function ns.CreateOptions()
         function(on) MageCompanionDB.spellStats = on and true or false end)
     stats:SetPoint("TOPLEFT", shieldReset, "BOTTOMLEFT", -20, -16)
 
-    panel:SetScript("OnShow", function() ns.PreviewShieldBar(true) end)
-    panel:SetScript("OnHide", function() ns.PreviewShieldBar(false) end)
+    local travel = NewCheck(panel, "Travel wheel",
+        "Shows a portal button that unfurls spiral arms, one per city: teleport halfway out, portal at the tip. Click a spell to cast it.",
+        function() return MageCompanionDB.travel end,
+        function(on) ns.SetTravelEnabled(on) end)
+    travel:SetPoint("TOPLEFT", stats, "BOTTOMLEFT", 0, -8)
 
-    category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+    local travelLock = NewCheck(panel, "Lock travel wheel",
+        "Stops the travel button from being dragged.",
+        function() return MageCompanionDB.travelLocked end,
+        function(on) ns.SetTravelLocked(on) end)
+    travelLock:SetPoint("TOPLEFT", travel, "BOTTOMLEFT", 16, -4)
+
+    local travelReset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    travelReset:SetSize(160, 22)
+    travelReset:SetText("Reset travel position")
+    travelReset:SetPoint("TOPLEFT", travelLock, "BOTTOMLEFT", 4, -8)
+    travelReset:SetScript("OnClick", function() ns.ResetTravel() end)
+
+    local function FitContent()
+        local top, bottom = panel:GetTop(), travelReset:GetBottom()
+        if top and bottom then panel:SetHeight(top - bottom + 16) end
+    end
+
+    outer:SetScript("OnShow", function()
+        ns.PreviewShieldBar(true)
+        FitContent()
+        if C_Timer then C_Timer.After(0, FitContent) end
+    end)
+    outer:SetScript("OnHide", function() ns.PreviewShieldBar(false) end)
+
+    category = Settings.RegisterCanvasLayoutCategory(outer, outer.name)
     Settings.RegisterAddOnCategory(category)
 end
 

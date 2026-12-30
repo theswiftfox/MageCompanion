@@ -375,6 +375,9 @@ ev:RegisterEvent("PLAYER_LEVEL_UP")
 for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "SPELLS_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
+-- Spell and trade skill events come in bursts.
+local QueueRefresh = ns.Debounce(0.5, function() Refresh() end)
+
 ev:SetScript("OnEvent", function(_, event, arg1)
     if event == "PLAYER_LOGIN" then
         RestorePosition()
@@ -388,5 +391,5 @@ ev:SetScript("OnEvent", function(_, event, arg1)
             Store(value, LevelCap() or (c and c.max and c.max > 0 and c.max) or 300)
         end
     end
-    Refresh()
+    QueueRefresh()
 end)

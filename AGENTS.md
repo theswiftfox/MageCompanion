@@ -2,7 +2,7 @@
 
 Small World of Warcraft addon (Forever client, `## Interface: 16001`) with helpers
 for mages. It loads only for mages and is configured through `/mc` (options
-panel) or `/mc <food|scroll|bar|conjured|shield|stats> <on|off|reset>`. Settings live in the
+panel) or `/mc <food|scroll|bar|conjured|shield|stats|travel> <on|off|reset>`. Settings live in the
 per-character `MageCompanionDB`.
 
 - `MageCompanion.lua` — defaults, saved variables, slash commands, the
@@ -13,7 +13,18 @@ per-character `MageCompanionDB`.
 - `ConjuredTracker.lua` — two icon slots with counts of conjured water/food in
   the bags; clicking casts the conjure spell (out of combat).
 - `ShieldBar.lua` — absorb bar for Ice Barrier / Frost Ward / Fire Ward and a
-  timer strip for Mana Shield.
+  timer strip for Mana Shield. With `shieldStyle = "effects"` a vertical
+  `StatusBar` shaped by `media/crystal|flame|shield.tga` replaces the bar
+  (same saved position), plus a full-screen `media/frost|arcane.tga` tint
+  (toggled per tint by `screenFrost` / `screenArcane` / `screenIceBlock`,
+  scaled by `shieldScreenStrength`). `crystal|flame|shield` are Gemini art cut out of their
+  backdrop with PIL (256 px, square); `frost|arcane|iceblock` are generated with PIL
+  (`iceblock` is a darker frozen-over screen shown for Ice Block's 10 s).
+- `TravelWheel.lua` — round portal launcher that unfurls spiral arms, one per
+  known destination (teleport halfway, portal at the tip); clicking casts the
+  spell. Unlike the other frames it uses round masked icons and the textures
+  in `media/` (`mask`, `ring`, `runes`, `wisp` — generated with PIL) instead
+  of `ns.NewIconSlot` / `ns.AddGlow`.
 - `SpellStats.lua` — adds damage per mana and damage per second of cast to
   damage spell tooltips, parsed from the spell description; skips secrets.
 - `Options.lua` — the settings panel.
@@ -27,7 +38,8 @@ files after it.
 All on-screen frames follow the same scheme:
 
 - Parent is `UIParent`; default anchor is `TOP` of `UIParent` with a negative
-  y offset: comprehension bar `-120`, conjured tracker `-150`, shield bar `-160`.
+  y offset: comprehension bar `-120`, conjured tracker `-150`, shield bar `-160`, travel
+  wheel `-200`.
 - Bars are `StatusBar` frames with `BackdropTemplate`, `220 x 16`, texture
   `Interface\TargetingFrame\UI-StatusBar`, a dark colour-texture background and
   a `UI-Tooltip-Border` edge (`edgeSize = 10`, insets 2). The fill is a vertical
@@ -43,7 +55,7 @@ All on-screen frames follow the same scheme:
   tracker use `NumberFontNormal`.
 - Frames are `SetClampedToScreen`, `SetMovable` and drag with `LeftButton`.
   Position is saved as `{ point, relPoint, x, y }` in `MageCompanionDB.<name>Pos`
-  (`compBarPos`, `conjuredPos`, `shieldBarPos`) and restored against `UIParent`
+  (`compBarPos`, `conjuredPos`, `shieldBarPos`, `travelPos`) and restored against `UIParent`
   on `PLAYER_LOGIN`; `nil` means the default anchor. Each frame has a
   `<name>Locked` flag, an `ns.Set<Name>Locked`, and an `ns.Reset<Name>` that
   clears the saved position.
